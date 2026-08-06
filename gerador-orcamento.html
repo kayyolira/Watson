@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Gerador de Orçamento</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  :root{
+    --azul:#1f4e79;
+    --azul-claro:#eaf1f8;
+    --cinza:#666;
+    --linha:#dfe4ea;
+  }
+  *{box-sizing:border-box;}
+  body{
+    font-family:'Segoe UI', Arial, sans-serif;
+    background:#f2f4f7;
+    margin:0;
+    padding:24px;
+    color:#222;
+  }
+  .wrap{
+    max-width:1200px;
+    margin:0 auto;
+    display:grid;
+    grid-template-columns:380px 1fr;
+    gap:24px;
+    align-items:start;
+  }
+  @media (max-width:900px){
+    .wrap{grid-template-columns:1fr;padding-bottom:70px;}
+  }
+  .tabs{
+    display:none;
+    position:sticky;top:0;z-index:20;
+    background:#f2f4f7;
+    padding:8px 0 10px;
+    gap:8px;
+  }
+  .tabs button{
+    flex:1;
+    padding:10px;
+    border:none;
+    border-radius:8px;
+    font-size:14px;
+    font-weight:600;
+    background:#fff;
+    color:var(--cinza);
+    box-shadow:0 1px 4px rgba(0,0,0,.08);
+  }
+  .tabs button.ativo{
+    background:var(--azul);
+    color:#fff;
+  }
+  .btn-gerar-fixo{
+    display:none;
+  }
+  @media (max-width:900px){
+    .tabs{display:flex;}
+    .painel, #documento{display:none;}
+    .painel.ativo, #documento.ativo{display:block;}
+    .btn-gerar-fixo{
+      display:block;
+      position:fixed;
+      left:0;right:0;bottom:0;
+      padding:10px 16px;
+      background:#fff;
+      box-shadow:0 -2px 8px rgba(0,0,0,.1);
+      z-index:20;
+    }
+    .btn-gerar-fixo .btn-gerar{margin-top:0;}
+    #documento{padding:20px 16px;}
+    .doc-topo{flex-direction:column;gap:14px;}
+    .doc-meta{text-align:left;}
+    .doc-partes{grid-template-columns:1fr;gap:14px;}
+    .doc-rodape-pag{flex-direction:column;}
+    .doc-pagamento{max-width:100%;}
+    table.doc-itens{font-size:11px;}
+  }
+  .painel{
+    background:#fff;
+    border-radius:10px;
+    padding:20px;
+    box-shadow:0 1px 4px rgba(0,0,0,.08);
+  }
+  h2{margin-top:0;font-size:16px;color:var(--azul);border-bottom:2px solid var(--azul-claro);padding-bottom:8px;}
+  label{
+    display:block;
+    font-size:12px;
+    color:var(--cinza);
+    margin:10px 0 3px;
+    font-weight:600;
+  }
+  input[type=text], input[type=number], input[type=date], textarea, input[type=file]{
+    width:100%;
+    padding:9px 10px;
+    border:1px solid var(--linha);
+    border-radius:6px;
+    font-size:16px;
+    font-family:inherit;
+  }
+  @media (max-width:900px){
+    .itens-tabela input{font-size:14px;}
+  }
+  textarea{resize:vertical;min-height:44px;}
+  .linha2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .itens-tabela{width:100%;border-collapse:collapse;margin-top:6px;font-size:12px;}
+  .itens-tabela th{text-align:left;color:var(--cinza);font-weight:600;padding:4px;}
+  .itens-tabela td{padding:4px;}
+  .itens-tabela input{padding:5px 6px;font-size:12px;}
+  .col-qtd{width:55px;}
+  .col-val{width:80px;}
+  .col-rm{width:26px;text-align:center;}
+  .btn{
+    cursor:pointer;
+    border:none;
+    border-radius:6px;
+    padding:8px 14px;
+    font-size:13px;
+    font-weight:600;
+  }
+  .btn-add{background:var(--azul-claro);color:var(--azul);margin-top:8px;}
+  .btn-rm{background:#fde8e8;color:#c0392b;width:100%;padding:4px 0;}
+  .btn-gerar{
+    background:var(--azul);
+    color:#fff;
+    width:100%;
+    padding:12px;
+    font-size:14px;
+    margin-top:18px;
+  }
+  .btn-gerar:hover{opacity:.9;}
+
+  /* PREVIEW / documento */
+  #documento{
+    background:#fff;
+    border-radius:10px;
+    box-shadow:0 1px 4px rgba(0,0,0,.08);
+    padding:36px 40px;
+    font-size:13px;
+  }
+  .doc-topo{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;}
+  .doc-empresa{display:flex;gap:14px;align-items:flex-start;}
+  .doc-logo{
+    width:70px;height:70px;border-radius:8px;
+    background:var(--azul-claro);color:var(--azul);
+    display:flex;align-items:center;justify-content:center;
+    font-size:10px;text-align:center;font-weight:700;overflow:hidden;flex-shrink:0;
+  }
+  .doc-logo img{width:100%;height:100%;object-fit:cover;}
+  .doc-empresa-nome{font-weight:700;font-size:15px;color:var(--azul);}
+  .doc-empresa small{display:block;color:var(--cinza);line-height:1.5;margin-top:2px;}
+  .doc-meta{text-align:right;font-size:12px;color:var(--cinza);line-height:1.6;}
+  .doc-meta b{color:#222;}
+  hr{border:none;border-top:1px solid var(--linha);margin:20px 0;}
+  .doc-partes{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;font-size:12px;}
+  .doc-partes h4{margin:0 0 4px;color:var(--azul);font-size:12px;}
+  .titulo-orc{text-align:center;font-size:20px;font-weight:700;color:var(--azul);margin:26px 0 14px;}
+  table.doc-itens{width:100%;border-collapse:collapse;margin-top:8px;}
+  table.doc-itens th{
+    background:var(--azul-claro);color:var(--azul);
+    text-align:left;padding:8px;font-size:12px;
+  }
+  table.doc-itens td{padding:8px;border-bottom:1px solid var(--linha);font-size:12px;}
+  table.doc-itens th:nth-child(2),table.doc-itens td:nth-child(2),
+  table.doc-itens th:nth-child(3),table.doc-itens td:nth-child(3),
+  table.doc-itens th:nth-child(4),table.doc-itens td:nth-child(4){text-align:right;}
+  .doc-rodape-pag{display:flex;justify-content:space-between;margin-top:18px;gap:20px;}
+  .doc-pagamento{font-size:12px;max-width:60%;}
+  .doc-pagamento h4{margin:0 0 4px;color:var(--azul);font-size:12px;}
+  .doc-totais{text-align:right;font-size:13px;min-width:200px;}
+  .doc-totais div{margin-bottom:4px;color:var(--cinza);}
+  .doc-totais .total-final{font-size:17px;font-weight:700;color:var(--azul);margin-top:6px;}
+  .doc-obrigado{text-align:center;margin-top:30px;}
+  .doc-obrigado h3{color:var(--azul);margin-bottom:4px;}
+  .doc-obrigado p{color:var(--cinza);font-size:12px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="tabs">
+    <button id="tabForm" class="ativo" onclick="mostrarAba('form')">Formulário</button>
+    <button id="tabDoc" onclick="mostrarAba('doc')">Orçamento</button>
+  </div>
+
+  <!-- FORMULÁRIO -->
+  <div class="painel ativo">
+    <h2>Sua empresa</h2>
+    <label>Logo (opcional)</label>
+    <input type="file" id="logoFile" accept="image/*">
+    <label>Nome da empresa</label>
+    <input type="text" id="empNome" value="Empresa XYZ LTDA">
+    <label>Endereço</label>
+    <input type="text" id="empEndereco" value="Rua da Empresa, 587 - Bairro, Cidade - SP">
+    <div class="linha2">
+      <div><label>CNPJ</label><input type="text" id="empCnpj" value="00.000.000/0000-00"></div>
+      <div><label>WhatsApp</label><input type="text" id="empWhats" value="(00) 00000-0000"></div>
+    </div>
+    <label>E-mail</label>
+    <input type="text" id="empEmail" value="email@empresa.com">
+
+    <h2 style="margin-top:20px;">Orçamento</h2>
+    <div class="linha2">
+      <div><label>Emitido em</label><input type="date" id="dataEmissao"></div>
+      <div><label>Válido até</label><input type="date" id="dataValidade"></div>
+    </div>
+    <label>Nº de controle</label>
+    <input type="text" id="controle" value="">
+
+    <h2 style="margin-top:20px;">Cliente</h2>
+    <label>Nome do cliente</label>
+    <input type="text" id="cliNome" placeholder="Nome do cliente">
+    <label>Endereço do cliente</label>
+    <input type="text" id="cliEndereco" placeholder="Endereço do cliente">
+    <label>WhatsApp do cliente</label>
+    <input type="text" id="cliWhats" placeholder="99 99999-9999">
+
+    <h2 style="margin-top:20px;">Itens do orçamento</h2>
+    <table class="itens-tabela" id="tabelaItens">
+      <thead>
+        <tr><th>Descrição</th><th class="col-qtd">Qtd</th><th class="col-val">Val. unit.</th><th class="col-rm"></th></tr>
+      </thead>
+      <tbody id="corpoItens"></tbody>
+    </table>
+    <button class="btn btn-add" onclick="addItem()">+ Adicionar item</button>
+
+    <h2 style="margin-top:20px;">Pagamento</h2>
+    <label>Condições (ex: valor de entrada etc.)</label>
+    <textarea id="pagCondicoes">Entrada de 30% na aprovação, restante na entrega.</textarea>
+    <label>Formas de pagamento</label>
+    <input type="text" id="pagFormas" value="Cartão, dinheiro e Pix">
+    <label>Desconto (R$)</label>
+    <input type="number" id="desconto" value="0" step="0.01">
+
+    <h2 style="margin-top:20px;">Mensagem final</h2>
+    <textarea id="msgFinal">Obrigado por solicitar este orçamento! Deixe sempre seu comentário sobre valores e condições para que possamos sempre melhorar.</textarea>
+
+    <button class="btn btn-gerar" onclick="baixarPDF()">Baixar orçamento em PDF</button>
+  </div>
+
+  <!-- DOCUMENTO / PREVIEW -->
+  <div id="documento" class="">
+    <div class="doc-topo">
+      <div class="doc-empresa">
+        <div class="doc-logo" id="previewLogo">SUA<br>LOGO</div>
+        <div>
+          <div class="doc-empresa-nome" id="pEmpNome">Empresa XYZ LTDA</div>
+          <small id="pEmpEndereco">Rua da Empresa, 587 - Bairro, Cidade - SP</small>
+          <small id="pEmpCnpj">CNPJ: 00.000.000/0000-00</small>
+          <small id="pEmpWhats">WhatsApp: (00) 00000-0000</small>
+          <small id="pEmpEmail">E-mail: email@empresa.com</small>
+        </div>
+      </div>
+      <div class="doc-meta">
+        <div>Emitido em: <b id="pEmitido">-</b></div>
+        <div>Válido até: <b id="pValido">-</b></div>
+        <div>Controle: <b id="pControle">-</b></div>
+      </div>
+    </div>
+    <hr>
+    <div class="doc-partes">
+      <div><h4>Cliente</h4><div id="pCliNome">Nome do cliente</div></div>
+      <div><h4>Endereço</h4><div id="pCliEndereco">Endereço do cliente</div></div>
+      <div><h4>Contato</h4><div id="pCliWhats">Whatsapp: -</div></div>
+    </div>
+
+    <div class="titulo-orc">Orçamento</div>
+    <table class="doc-itens">
+      <thead>
+        <tr><th>Descrição</th><th>Quantidade</th><th>Valor unitário</th><th>Valor total</th></tr>
+      </thead>
+      <tbody id="pItens"></tbody>
+    </table>
+
+    <div class="doc-rodape-pag">
+      <div class="doc-pagamento">
+        <h4>Pagamento</h4>
+        <div id="pPagCondicoes">Valor de entrada etc.</div>
+        <h4 style="margin-top:8px;">Formas de pagamento</h4>
+        <div id="pPagFormas">Cartão, dinheiro e Pix</div>
+      </div>
+      <div class="doc-totais">
+        <div>Subtotal: <span id="pSubtotal">R$ 0,00</span></div>
+        <div>Desconto: <span id="pDesconto">R$ 0,00</span></div>
+        <div class="total-final">Valor total: <span id="pTotal">R$ 0,00</span></div>
+      </div>
+    </div>
+
+    <div class="doc-obrigado">
+      <h3>Obrigado por solicitar este orçamento!</h3>
+      <p id="pMsgFinal">Deixe sempre seu comentário sobre valores e condições para que possamos sempre melhorar.</p>
+    </div>
+  </div>
+
+</div>
+
+<div class="btn-gerar-fixo">
+  <button class="btn btn-gerar" onclick="baixarPDF()">Baixar orçamento em PDF</button>
+</div>
+
+<script>
+function mostrarAba(aba){
+  const painel = document.querySelector('.painel');
+  const doc = document.getElementById('documento');
+  const tabForm = document.getElementById('tabForm');
+  const tabDoc = document.getElementById('tabDoc');
+  if(aba === 'form'){
+    painel.classList.add('ativo'); doc.classList.remove('ativo');
+    tabForm.classList.add('ativo'); tabDoc.classList.remove('ativo');
+  } else {
+    doc.classList.add('ativo'); painel.classList.remove('ativo');
+    tabDoc.classList.add('ativo'); tabForm.classList.remove('ativo');
+  }
+}
+
+let itemId = 0;
+let logoDataUrl = null;
+
+function money(v){
+  return (v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+}
+function formatDate(d){
+  if(!d) return '-';
+  const [y,m,day] = d.split('-');
+  return `${day}/${m}/${y}`;
+}
+
+function addItem(desc, qtd, val){
+  itemId++;
+  const tr = document.createElement('tr');
+  tr.id = 'item-'+itemId;
+  tr.innerHTML = `
+    <td><input type="text" class="i-desc" value="${desc||''}" placeholder="Descrição do serviço"></td>
+    <td class="col-qtd"><input type="number" class="i-qtd" value="${qtd||1}" min="0" step="1"></td>
+    <td class="col-val"><input type="number" class="i-val" value="${val||0}" min="0" step="0.01"></td>
+    <td class="col-rm"><button class="btn-rm" onclick="document.getElementById('item-${itemId}').remove(); atualizar();">✕</button></td>
+  `;
+  document.getElementById('corpoItens').appendChild(tr);
+  tr.querySelectorAll('input').forEach(inp => inp.addEventListener('input', atualizar));
+  atualizar();
+}
+
+function atualizar(){
+  // empresa
+  document.getElementById('pEmpNome').textContent = document.getElementById('empNome').value;
+  document.getElementById('pEmpEndereco').textContent = document.getElementById('empEndereco').value;
+  document.getElementById('pEmpCnpj').textContent = 'CNPJ: ' + document.getElementById('empCnpj').value;
+  document.getElementById('pEmpWhats').textContent = 'WhatsApp: ' + document.getElementById('empWhats').value;
+  document.getElementById('pEmpEmail').textContent = 'E-mail: ' + document.getElementById('empEmail').value;
+
+  document.getElementById('pEmitido').textContent = formatDate(document.getElementById('dataEmissao').value);
+  document.getElementById('pValido').textContent = formatDate(document.getElementById('dataValidade').value);
+  document.getElementById('pControle').textContent = document.getElementById('controle').value || '-';
+
+  document.getElementById('pCliNome').textContent = document.getElementById('cliNome').value || 'Nome do cliente';
+  document.getElementById('pCliEndereco').textContent = document.getElementById('cliEndereco').value || 'Endereço do cliente';
+  document.getElementById('pCliWhats').textContent = 'Whatsapp: ' + (document.getElementById('cliWhats').value || '-');
+
+  document.getElementById('pPagCondicoes').textContent = document.getElementById('pagCondicoes').value;
+  document.getElementById('pPagFormas').textContent = document.getElementById('pagFormas').value;
+  document.getElementById('pMsgFinal').textContent = document.getElementById('msgFinal').value;
+
+  // itens
+  const linhas = document.querySelectorAll('#corpoItens tr');
+  let subtotal = 0;
+  let html = '';
+  linhas.forEach(tr => {
+    const desc = tr.querySelector('.i-desc').value || '-';
+    const qtd = parseFloat(tr.querySelector('.i-qtd').value) || 0;
+    const val = parseFloat(tr.querySelector('.i-val').value) || 0;
+    const total = qtd * val;
+    subtotal += total;
+    html += `<tr><td>${desc}</td><td>${qtd}</td><td>${money(val)}</td><td>${money(total)}</td></tr>`;
+  });
+  document.getElementById('pItens').innerHTML = html || '<tr><td colspan="4" style="color:#999;">Nenhum item adicionado</td></tr>';
+
+  const desconto = parseFloat(document.getElementById('desconto').value) || 0;
+  const total = Math.max(subtotal - desconto, 0);
+  document.getElementById('pSubtotal').textContent = money(subtotal);
+  document.getElementById('pDesconto').textContent = money(desconto);
+  document.getElementById('pTotal').textContent = money(total);
+}
+
+async function baixarPDF(){
+  const btn = document.querySelector('.btn-gerar');
+  const original = btn.textContent;
+  btn.textContent = 'Gerando PDF...';
+  btn.disabled = true;
+
+  const doc = document.getElementById('documento');
+  const canvas = await html2canvas(doc, {scale:2, backgroundColor:'#ffffff'});
+  const imgData = canvas.toDataURL('image/png');
+
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF('p','mm','a4');
+  const pageWidth = 210;
+  const pageHeight = 297;
+  const imgWidth = pageWidth;
+  const imgHeight = canvas.height * imgWidth / canvas.width;
+
+  if(imgHeight <= pageHeight){
+    pdf.addImage(imgData,'PNG',0,0,imgWidth,imgHeight);
+  } else {
+    // divide em várias páginas
+    let heightLeft = imgHeight;
+    let position = 0;
+    pdf.addImage(imgData,'PNG',0,position,imgWidth,imgHeight);
+    heightLeft -= pageHeight;
+    while(heightLeft > 0){
+      position = heightLeft - imgHeight;
+      pdf.addPage();
+      pdf.addImage(imgData,'PNG',0,position,imgWidth,imgHeight);
+      heightLeft -= pageHeight;
+    }
+  }
+
+  const nomeCliente = (document.getElementById('cliNome').value || 'cliente').replace(/\s+/g,'_');
+  pdf.save(`orcamento_${nomeCliente}.pdf`);
+
+  btn.textContent = original;
+  btn.disabled = false;
+}
+
+document.getElementById('logoFile').addEventListener('change', function(e){
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = function(ev){
+    logoDataUrl = ev.target.result;
+    document.getElementById('previewLogo').innerHTML = `<img src="${logoDataUrl}">`;
+  };
+  reader.readAsDataURL(file);
+});
+
+// gera nº de controle automático e datas padrão
+document.getElementById('controle').value = Math.floor(100000000 + Math.random()*899999999);
+const hoje = new Date();
+const daqui30 = new Date(); daqui30.setDate(hoje.getDate()+10);
+document.getElementById('dataEmissao').value = hoje.toISOString().slice(0,10);
+document.getElementById('dataValidade').value = daqui30.toISOString().slice(0,10);
+
+// listeners gerais
+['empNome','empEndereco','empCnpj','empWhats','empEmail','dataEmissao','dataValidade','controle',
+ 'cliNome','cliEndereco','cliWhats','pagCondicoes','pagFormas','desconto','msgFinal']
+ .forEach(id => document.getElementById(id).addEventListener('input', atualizar));
+
+// itens iniciais
+addItem('Serviço 1', 1, 0);
+atualizar();
+</script>
+</body>
+</html>
